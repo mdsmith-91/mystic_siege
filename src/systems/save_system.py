@@ -115,8 +115,22 @@ class SaveSystem:
         self._last_mtime = current_mtime
         return True
 
+    def _refresh_from_disk(self) -> None:
+        """Re-read persisted state immediately before a mutating write.
+
+        SaveSystem instances cache their snapshot at construction and only
+        Game's long-lived instance polls for external writes. Reloading right
+        before each mutating write keeps a stale snapshot from clobbering
+        changes made through other instances in the same session (MS-003).
+        An unconditional load is used instead of reload_if_changed() because
+        mtime granularity can mask back-to-back writes; these entry points are
+        rare, so the extra read is negligible.
+        """
+        self.data = self.load()
+
     def update_after_run(self, run_result: Dict[str, Any]) -> None:
         """Update persistent stats based on run result and save"""
+        self._refresh_from_disk()
         # Update run count
         self.data["total_runs"] += 1
 
@@ -151,6 +165,7 @@ class SaveSystem:
 
     def set_setting(self, key: str, value: Any) -> None:
         """Set a setting value and save immediately"""
+        self._refresh_from_disk()
         self.data.setdefault("settings", {})
         self.data["settings"][key] = value
         self.save(self.data)

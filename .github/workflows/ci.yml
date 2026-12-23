@@ -32,3 +32,13 @@ jobs:
           SDL_AUDIODRIVER: dummy
           SDL_VIDEODRIVER: dummy
         run: python run_check.py
+
+      - name: Run test scripts
+        env:
+          SDL_AUDIODRIVER: dummy
+          SDL_VIDEODRIVER: dummy
+        run: |
+          for script in tests/test_*.py; do
+            echo "== $script =="
+            python "$script"
+          done

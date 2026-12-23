@@ -2,6 +2,19 @@
 """Import checker and pygame version verifier for Mystic Siege."""
 
 import sys
+
+# This report prints non-ASCII glyphs (and pygame itself prints a banner on
+# import). When stdout is a pipe (CI logs, redirects, terminals) under a codec
+# that cannot encode them — e.g. Windows' default cp1252 — printing raises
+# UnicodeEncodeError and masks the check's own result. Force UTF-8 output with
+# a safe fallback before anything can write, so the health check stays
+# trustworthy on every platform (MS-001).
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except (OSError, ValueError):
+        pass
+
 import pygame
 import importlib
 import os

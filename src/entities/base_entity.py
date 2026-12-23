@@ -1,3 +1,5 @@
+import itertools
+
 import pygame
 from pygame.math import Vector2
 from settings import (
@@ -10,6 +12,15 @@ from settings import (
     ENTITY_HEALTH_BAR_Y_OFFSET,
 )
 
+# Process-wide monotonic source for stable entity tracking ids. CPython
+# recycles id() addresses after an object is freed, so weapon/projectile
+# hit-tracking sets keyed on id()-based ids could silently skip damage on a
+# freshly spawned enemy that reused a dead enemy's address (MS-002). A
+# counter never repeats, so tracking keys stay unique for the process
+# lifetime. Starts at 1 so ids are always truthy.
+_ENTITY_ID_COUNTER = itertools.count(1)
+
+
 class BaseEntity(pygame.sprite.Sprite):
     def __init__(self, pos: tuple, groups: tuple):
         super().__init__(groups)
@@ -18,7 +29,7 @@ class BaseEntity(pygame.sprite.Sprite):
         self.hp = 0
         self.max_hp = 0
         self.speed = 0
-        self.sprite_id = id(self)
+        self.sprite_id = next(_ENTITY_ID_COUNTER)
 
         # image and rect must be set by subclasses before calling super().__init__
         # This is a placeholder - subclasses should set these before calling super().__init__()
