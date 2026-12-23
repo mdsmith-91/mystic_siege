@@ -90,6 +90,13 @@ class HUD:
         return _WEAPON_ICON_NAMES.get(weapon.__class__.__name__)
 
     def _get_panel_rects(self, player_count: int) -> dict[int, pygame.Rect]:
+        """Panel rects for a player count, keyed by compact draw ordinal.
+
+        ``HUD_PANEL_TUPLES[player_count]`` is keyed ``0..player_count-1``.
+        ``HUD.draw`` consumes these keys as the compact draw ordinals of the
+        aligned players/XP pair, never as raw ``PlayerSlot.index`` values, so
+        runs with non-contiguous slot membership still get valid placements.
+        """
         cached = self._panel_rect_cache.get(player_count)
         if cached is None:
             cached = {
@@ -544,12 +551,19 @@ class HUD:
         if not players or not xp_systems:
             return
 
+        # Panel placement uses the compact draw ordinal of the aligned
+        # players/XP pair, not the (possibly sparse) PlayerSlot.index, so a
+        # run started with non-contiguous slots (e.g. after a lobby leave or
+        # controller prune) cannot miss a layout rect. Panel identity — P-label,
+        # badge color, revive ring, stat/buff readouts and threat arrows —
+        # still comes from each player's original slot; spawn offsets and XP
+        # arbitration live outside the HUD and are unaffected.
         layout = self._get_panel_rects(len(players))
-        for player, xp_system in zip(players, xp_systems):
+        for draw_ordinal, (player, xp_system) in enumerate(zip(players, xp_systems)):
             slot = player.slot
             if slot is None:
                 continue
-            rect = layout[slot.index]
+            rect = layout[draw_ordinal]
             self._draw_player_panel(screen, player, xp_system, rect, slot, camera, show_stat_bonuses)
 
         self._draw_shared_info(screen, wave_manager, show_fps, fps)

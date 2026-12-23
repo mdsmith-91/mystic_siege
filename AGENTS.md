@@ -74,6 +74,17 @@ recomputing `self.vel` in a way that the parent class then overwrites.
 5. Do not add networking architecture unless explicitly requested.
 6. Keep 1P as the first verification path for every multiplayer refactor.
 
+### Online co-op (planned, not implemented)
+
+- Preserve the [local readiness gate](docs/MULTIPLAYER_READINESS_GATE_REVIEW.md).
+  Record automated and manual evidence separately; keep offline 1–4P free of
+  network initialization.
+- Only the host simulates gameplay and commits online run stats. Bind remote
+  intent to its assigned slot; never transmit live objects or local device IDs.
+- Follow the [plan](ONLINE_MULTIPLAYER_IMPLEMENTATION.md) and
+  [protocol](NETWORK_PROTOCOL.md); use the [tracker](ONLINE_MULTIPLAYER_TRACKER.md)
+  and [handoff](ONLINE_MULTIPLAYER_HANDOFF.md) for the next authorized phase.
+
 ## Input Rules
 
 1. Use `InputManager` for controller state.
