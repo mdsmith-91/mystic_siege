@@ -11,28 +11,28 @@ Run standalone (CI pattern, no pytest):
 
     .venv/Scripts/python.exe tests/test_local_baseline.py
 
-This suite encodes *healthy* behaviour only. The former ``hud-sparse-slot``
-defect (a run started with non-contiguous PlayerSlot indices crashed the
-first HUD draw with ``KeyError``) is FIXED by Phase 0B: HUD panel rects are
-now keyed by the compact draw ordinal of the aligned players/XP pair. Its
-permanent fail-first assertions live in ``tests/test_local_sparse_slots.py``
-and the temporary probe was retired with the fix.
+This suite encodes *healthy* behaviour only. Both former local-multiplayer
+defects are FIXED and their permanent fail-first assertions live in dedicated
+standalone suites:
 
-One known defect remains, reproduced on demand via ``--repro`` (documented
-in ONLINE_MULTIPLAYER_TRACKER.md and ONLINE_MULTIPLAYER_HANDOFF.md) and
-deliberately NOT encoded as a passing test here:
+  * ``hud-sparse-slot`` (Phase 0B) — a run started with non-contiguous
+    PlayerSlot indices crashed the first HUD draw with ``KeyError``; HUD panel
+    rects are now keyed by the compact draw ordinal of the aligned players/XP
+    pair. Permanent assertions: ``tests/test_local_sparse_slots.py``.
+  * ``controller-crossover`` (Phase 0C) — with two identical-GUID controller
+    claims, disconnecting one device silently remapped the other player's
+    claim onto the surviving device instead of leaving it unresolved, so
+    ``GameScene._disconnect_pause_active()`` never engaged. Roster-aware
+    resolution via ``src/core/controller_claims.py`` now keeps the seat
+    unresolved until it is safely resolved. Permanent assertions:
+    ``tests/test_controller_claims.py``.
 
-  * ``controller-crossover`` — with two identical-GUID controller claims,
-     disconnecting one device silently remaps the other player's claim onto
-     the surviving device instead of leaving it unresolved, so
-     ``GameScene._disconnect_pause_active()`` never engages (ownership
-     crossover). Reproduced with deterministic FakeJoystick identity fixtures;
-     this is NOT evidence about physical controller hardware. Phase 0C owns
-     the fix.
+The temporary ``--repro`` probes for both defects were retired with their
+fixes; ``--repro`` now rejects every id as an invalid choice (exit 2).
 
 Exit codes:
-    0  suite passed / known defect reproduced (repro mode)
-    1  assertion failure / known defect NOT reproduced (repro mode)
+    0  suite passed
+    1  assertion failure
 """
 
 import argparse
@@ -47,12 +47,9 @@ import online_helpers as oh
 import pygame
 from settings import (
     BASE_XP_REQUIRED,
-    HERO_CLASSES,
-    PLAYER_COLORS,
     REVIVE_RADIUS,
     UPGRADE_MENU_CARD_COUNT,
 )
-from src.core.player_slot import PlayerSlot
 from src.entities.xp_orb import XPOrb
 from src.game_scene import GameScene
 from src.systems.xp_system import XPSystem
@@ -423,70 +420,13 @@ def check_downed_and_aggregated_save(session: oh.HarnessSession) -> None:
     oh.step_scene(session, render=True)
 
 
-def reproduce_controller_crossover() -> bool:
-    """Reproduce the identical-controller ownership crossover (known defect).
-
-    Two controllers sharing one GUID/name (a duplicated-device fixture, e.g.
-    two instances of the same virtual controller) claim slots 0 and 1 by
-    instance id. When one device disconnects, ``resolve_joystick_id``'s
-    identity remap silently reassigns the *disconnected* slot's claim onto
-    the surviving device (both slots resolve to instance 11), so
-    ``GameScene._disconnect_pause_active()`` stays False and the crossover is
-    never flagged. Healthy behaviour would leave slot 0 unresolved (pause /
-    reclaim prompt) rather than silently sharing one device.
-
-    Uses deterministic FakeJoystick identity fixtures only; this is NOT
-    evidence about physical controller hardware and makes no claim about
-    interactive or device-identity verification.
-
-    Returns True when the crossover reproduces. Defect reproduction, NOT a
-    passing regression test.
-    """
-    print("Reproducing known defect: identical-controller ownership crossover")
-    with oh.isolated_game() as session:
-        input_manager = session.input_manager
-        oh.register_fake_joystick(session, 10, "Dup Virtual Controller", "GUID-DUP-123")
-        oh.register_fake_joystick(session, 11, "Dup Virtual Controller", "GUID-DUP-123")
-
-        cfg0 = input_manager.build_controller_input_config(10)
-        cfg1 = input_manager.build_controller_input_config(11)
-        assert cfg0["guid"] == cfg1["guid"], "fixture must share one GUID"
-
-        slot0 = PlayerSlot(index=0, input_config=cfg0, hero_data=HERO_CLASSES[0], color=PLAYER_COLORS[0])
-        slot1 = PlayerSlot(index=1, input_config=cfg1, hero_data=HERO_CLASSES[1], color=PLAYER_COLORS[1])
-        scene = GameScene(slots=[slot0, slot1])
-
-        # Healthy pre-state: each slot resolves to its own device; no pause.
-        assert scene._resolved_controller_id_for_slot(slot0) == 10
-        assert scene._resolved_controller_id_for_slot(slot1) == 11
-        assert scene._disconnect_pause_active() is False
-
-        # One identical-GUID device disconnects (instance 10).
-        oh.disconnect_fake_joystick(session, 10)
-
-        # Defect: slot 0's stale claim remaps onto slot 1's live device
-        # through the shared GUID instead of staying unresolved.
-        resolved0 = scene._resolved_controller_id_for_slot(slot0)
-        resolved1 = scene._resolved_controller_id_for_slot(slot1)
-        paused = scene._disconnect_pause_active()
-        crossover = resolved0 == resolved1 == 11
-
-        print(f"  after disconnecting instance 10: slot0 -> {resolved0}, slot1 -> {resolved1}")
-        print(f"  _disconnect_pause_active() -> {paused} (healthy: True, slot0 unresolved)")
-        if crossover and not paused:
-            print("  REPRODUCED: both slots silently share controller 11; no pause/reclaim")
-            print("  site: InputManager.resolve_joystick_id GUID remap (src/utils/input_manager.py)")
-            print("        consumed by GameScene._resolved_controller_id_for_slot (src/game_scene.py)")
-            return True
-        print("  NOT REPRODUCED: ownership stayed resolved correctly (defect masked or fixed?)")
-        return False
-
-
-_REPRODUCTIONS = {
-    # "hud-sparse-slot" retired with the Phase 0B fix; permanent assertions
-    # now live in tests/test_local_sparse_slots.py.
-    "controller-crossover": reproduce_controller_crossover,
-}
+# Former ``--repro`` probes, both retired with their fixes:
+#   * ``hud-sparse-slot``       — Phase 0B; permanent assertions in
+#     ``tests/test_local_sparse_slots.py``.
+#   * ``controller-crossover``  — Phase 0C; permanent assertions in
+#     ``tests/test_controller_claims.py``.
+# ``--repro`` now rejects every id as an invalid choice (exit 2).
+_REPRODUCTIONS: dict[str, object] = {}
 
 _CHECKS = [
     ("solo scene chain (MainMenu -> Lobby -> ClassSelect -> GameScene)", check_solo_scene_chain),

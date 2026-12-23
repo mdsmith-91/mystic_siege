@@ -18,6 +18,7 @@ from settings import (SCREEN_WIDTH, SCREEN_HEIGHT, WORLD_WIDTH, WORLD_HEIGHT,
                        CONTROLLER_AXIS_REPEAT_DELAY, CONTROLLER_AXIS_REPEAT_RATE,
                        CAMERA_ZOOM_MIN, HUD_FPS_SMOOTHING_ALPHA,
                        HUD_FPS_DISPLAY_UPDATE_INTERVAL)
+from src.core.controller_claims import reclaim, resolve_claims
 from src.core.player_slot import PlayerSlot
 from src.systems.save_system import SaveSystem
 from src.utils.resource_loader import ResourceLoader, _get_base_path
@@ -229,7 +230,7 @@ class GameScene:
 
         player, xp_system = self.upgrade_queue.pop(next_index)
         choices = self.upgrade_system.get_random_choices(player)
-        self.upgrade_menu = UpgradeMenu(choices, self.upgrade_system, player)
+        self.upgrade_menu = UpgradeMenu(choices, self.upgrade_system, player, slots=self.slots)
         self.active_upgrade_context = (player, xp_system)
 
     def _complete_upgrade_menu(self) -> None:
@@ -519,16 +520,10 @@ class GameScene:
         if cfg.get("type") != "controller":
             return None
 
-        input_manager = InputManager.instance()
-        joystick_id = input_manager.resolve_joystick_id(
-            cfg.get("joystick_id"),
-            profile_key=cfg.get("profile_key"),
-            guid=cfg.get("guid"),
-            name=cfg.get("name"),
-        )
-        if joystick_id is not None and joystick_id != cfg.get("joystick_id"):
-            slot.input_config = input_manager.build_controller_input_config(joystick_id)
-        return joystick_id
+        # Resolve against the whole roster, never this slot in isolation:
+        # a per-lookup remap can cross a disconnected seat's claim onto a
+        # device another slot already owns (Phase 0C controller crossover).
+        return resolve_claims(self.slots, InputManager.instance()).get(slot.index)
 
     def _controller_reconnect_candidate_ids(self, slot: PlayerSlot | None) -> list[int]:
         if slot is None:
@@ -575,9 +570,6 @@ class GameScene:
         """Return True while any claimed controller is disconnected mid-run."""
         return bool(self._unresolved_controller_players())
 
-    def _bind_controller_slot(self, slot: PlayerSlot, joystick_id: int) -> None:
-        slot.input_config = InputManager.instance().build_controller_input_config(joystick_id)
-
     def _try_reclaim_controller(self, event: pygame.event.Event) -> bool:
         if event.type != pygame.JOYBUTTONDOWN:
             return False
@@ -615,7 +607,10 @@ class GameScene:
         if target_player is None or target_player.slot is None:
             return False
 
-        self._bind_controller_slot(target_player.slot, event.instance_id)
+        # Explicit reclaim binds at most one unresolved seat and can never
+        # steal a device another slot already resolves to.
+        if not reclaim(self.slots, target_player.slot.index, event.instance_id, input_manager):
+            return False
         if target_player.slot.index == self._reclaim_slot_index:
             self._reclaim_slot_index = None
         return True

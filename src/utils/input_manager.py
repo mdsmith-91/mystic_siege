@@ -297,6 +297,13 @@ class InputManager:
         SDL instance IDs are transient across unplug/replug. Prefer the original
         live instance when it still exists; otherwise remap through the stored
         controller identity when there is a unique strong live match.
+
+        Scope note (Phase 0C): this helper resolves a single claim in isolation
+        and cannot see other slots' claims, so it can cross a disconnected
+        seat's claim onto a device another slot owns. Roster-bound callers
+        (GameScene, ClassSelect, UpgradeMenu, player movement) must use
+        ``src/core/controller_claims.resolve_claims`` instead; this helper is
+        kept only for standalone single-claim lookups.
         """
         if joystick_id is not None and joystick_id in self._joysticks:
             return joystick_id

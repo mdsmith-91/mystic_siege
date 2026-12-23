@@ -1,8 +1,8 @@
 # Mystic Siege — online co-op tracker
 
-**Status: 0A accepted (automated + operator manual PASS, uncommitted); 0B accepted (automated + operator manual PASS, uncommitted); 0C defect open.** Reviewed baseline `258ea57` on `online-multiplayer-implementation`. No online build, release or manual sign-off. [Plan and gate definitions](ONLINE_MULTIPLAYER_IMPLEMENTATION.md) · [Wire contract](NETWORK_PROTOCOL.md) · [Next-session handoff](ONLINE_MULTIPLAYER_HANDOFF.md) · [Existing local gate](docs/MULTIPLAYER_READINESS_GATE_REVIEW.md).
+**Status: 0A accepted (automated + operator manual PASS, committed `949d2fe`); 0B accepted (automated + operator manual PASS, committed `949d2fe`); 0C fix implemented (automated `0C-AUTO-12-23` PASS, uncommitted) — manual gate PARTIAL (`0C-MANUAL-12-23-OP`: solo smoke PASS, four controller checks BLOCKED); row 0C NOT accepted.** Branch `online-multiplayer-implementation` at `949d2fe`. No online build, release or 0C manual sign-off. [Plan and gate definitions](ONLINE_MULTIPLAYER_IMPLEMENTATION.md) · [Wire contract](NETWORK_PROTOCOL.md) · [Next-session handoff](ONLINE_MULTIPLAYER_HANDOFF.md) · [Existing local gate](docs/MULTIPLAYER_READINESS_GATE_REVIEW.md).
 
-**Next actionable task: 0C (controller ownership) — not started, awaiting authorization.** 0A and 0B are both accepted on the same uncommitted candidate `258ea57` + working-tree changes: 0A automated `0A-AUTO-12-23` + operator manual `0A-MANUAL-12-23-OP`; 0B automated `0B-AUTO-12-23` + operator manual `0B-MANUAL-12-23-OP` (project owner reported all three required checks passed; the agent did not independently observe). 0C owns the controller-ownership crossover in `src/utils/input_manager.py` / `src/game_scene.py` with a fail-first `controller_claims` test; the `controller-crossover` probe stays until 0C lands. Do not commit or publish without authorization; a recommended checkpoint commit plan is recorded in the handoff but is not authorized.
+**Next actionable task: complete the BLOCKED 0C manual steps 2–5 on real hardware** (`0C-MANUAL-12-23-OP`: identical controller ownership, reverse reconnection, remapped Confirm/Start, name-only identity; instructions below). Row 0C cannot be accepted until M PASS; 0D requires row 0C acceptance (A PASS + M PASS) and must not start. Step 1 (solo keyboard smoke) is operator PASS. 0C automated evidence `0C-AUTO-12-23` is recorded below: fail-before `tests/test_controller_claims.py` exit 1 (4 FAIL / 3 PASS), pass-after 7/7 PASS exit 0, `controller-crossover` probe retired (`--repro` now rejects every id with exit 2), all 8 standalone scripts + `run_check.py` exit 0. 0C changes are uncommitted on top of `949d2fe` — the squashed 0A+0B checkpoint commit that was already present at 0C session start with a clean tree (not created by the agent). Do not commit, push or start 0D without authorization; the recommended 0C checkpoint commit is recorded in the handoff but is not authorized.
 
 ## Evidence at intake (not phase completion)
 
@@ -150,6 +150,145 @@ until 0C lands.
 Do not mark row 0B M as PASS from automation alone — the result above is
 operator testimony; automation (`0B-AUTO-12-23`) is recorded separately.
 
+## Phase 0C evidence — controller-ownership claims centralized (2026-12-23, automated)
+
+**Evidence ID: `0C-AUTO-12-23`.** Status: automated evidence PASS; candidate
+`949d2fe` + uncommitted 0C working-tree changes. M gate is BLOCKED pending
+operator execution. Nothing committed or pushed; 0D not started.
+
+- **Checkpoint context:** at session start the branch
+  `online-multiplayer-implementation` was already at `949d2fe` ("fix:
+  establish local multiplayer baseline and sparse-slot HUD support",
+  2026-12-22 18:40:58 −0700) with a clean tree — the squashed 0A+0B
+  checkpoint alternative from the handoff commit plan, present before this
+  session; the agent did not create it. All 0C work below is uncommitted on
+  top of `949d2fe`. Working-tree diff of the full 0C candidate (tracked
+  files, includes the 0C automated + manual gate records in this
+  tracker/handoff): 8 files, +276/−144, plus two new untracked files.
+- **Scope:** plan §4 packet 0C files only — `src/utils/input_manager.py`
+  (docstring scope note on `resolve_joystick_id()`; no behavior change),
+  `src/game_scene.py`, `src/ui/class_select.py`, `src/ui/upgrade_menu.py`,
+  `src/entities/player.py`; new `src/core/controller_claims.py` and new
+  `tests/test_controller_claims.py`; `tests/test_local_baseline.py`
+  (`controller-crossover` probe retired). No new binding format, device IDs
+  or UI redesign. CRLF convention preserved for all edited/added source.
+- **Fix:** new `core/controller_claims.py` exposes the plan §3 API
+  `resolve_claims(slots, manager) -> dict[int, int|None]` and
+  `reclaim(slots, slot_index, instance_id, manager) -> bool`. Resolution is
+  roster-aware and two-pass: pass 1 reserves original live claims in slot
+  order (one device binds at most once), pass 2 auto-rebinds only when
+  exactly one seat is unresolved and exactly one unclaimed strong-identity
+  candidate exists (GUID or canonical non-`name:` profile key); name-only
+  or ambiguous candidates stay unresolved (frozen seat) until explicit
+  reclaim. `reclaim()` refuses non-controller slots, already-resolved seats,
+  devices claimed by another slot, disconnected devices and implausible
+  identities, so it cannot steal a live seat. `GameScene` resolves every
+  seat against the full roster; class select includes confirmed **and**
+  pending seats; `UpgradeMenu` accepts the whole roster via a new optional
+  `slots` argument (falls back to the owner's own slot, preserving solo
+  behavior); solo `Player` movement resolves only its own slot (cross-seat
+  protection stays with the scene-level disconnect freeze). Unique strong
+  reconnect and the standalone single-lookup fallback are preserved.
+- **Fail-first proof:** with the pre-fix resolver behavior,
+  `tests/test_controller_claims.py` exits 1 with 4 FAIL / 3 PASS:
+  same-GUID disconnect crossover (claim `[11, 11]`,
+  `GameScene._disconnect_pause_active()` False), explicit reclaim binding
+  across seats at once, class-select crossover, and
+  `UpgradeMenu.__init__() got an unexpected keyword argument 'slots'`.
+  After the fix: 7/7 PASS, exit 0.
+- **Coverage (`tests/test_controller_claims.py`, 7 checks, all headless and
+  save-isolated):**
+  1. Same-GUID pair, one device removed: seat stays frozen, no crossover.
+  2. Both devices removed: explicit reclaim binds one seat at a time.
+  3. Name-only identity: never auto-remaps; explicit reclaim only.
+  4. Distinct-GUID replacement: unique strong reconnect preserved.
+  5. Class select: roster-aware across confirmed and pending seats.
+  6. Upgrade menu: full-roster resolution; no steal from another slot.
+  7. Solo keyboard movement unchanged.
+- **Suite status:** claims suite 7/7 PASS; `tests/test_local_baseline.py`
+  7/7 PASS (`--repro controller-crossover` now exits 2 "invalid choice" —
+  probe retired per the 0B `hud-sparse-slot` pattern);
+  `tests/test_local_sparse_slots.py` 5/5 PASS; all 8 standalone scripts
+  exit 0; `run_check.py` exit 0 ("All checks passed!");
+  `git diff --check` exit 0.
+- **Save integrity:** real `saves/progress.json` sha256 `fe25be27…` and
+  mtime 2026-12-22 18:18:49 −0700 verified unchanged before/after every
+  harness run (same fingerprint as the 0B record; aggregate `total_runs=5`).
+- **Explicitly not verified:** physical controllers, interactive play,
+  real-display rendering, audio output, packaging, networking. The manual
+  gate below is BLOCKED, not passed. `FakeJoystick` identity fixtures are
+  deterministic injections, not physical-controller evidence.
+
+### Requested 0C manual steps (recorded while this gate is BLOCKED)
+
+Per plan §4 packet 0C (M: "Repeat with two same-model pads, remapped
+Confirm/Start, during selection and motion. Check name-only requires
+explicit confirmation.") and the tracker row requirement (same-model pads,
+unplug/replug/reverse). Every manual cell starts with the solo smoke.
+Record each PASS/FAIL; never infer from automation.
+
+1. **Solo smoke:** one quick 1P run (keyboard); movement, upgrades and HUD
+   unchanged from baseline.
+2. **Same-model pair, one removed:** connect two identical controllers,
+   claim seats 0 and 1 in the lobby, start the run, then unplug one pad
+   mid-run. The unplugged seat must stay frozen (no movement, no silent
+   remap onto the surviving pad); the surviving pad must control only its
+   own seat. Repeat during selection (class select) as well as motion.
+3. **Unplug/replug/reverse:** unplug both pads and replug in reverse order.
+   Seats may rebind only via unique strong identity or explicit
+   active-owner reclaim (Confirm consumed); never auto-remap on ambiguous
+   identity; no duplicate bindings and no wrong-slot actions.
+4. **Remapped Confirm/Start:** remap the Confirm/Start buttons on both pads
+   and repeat claim/selection/motion; ownership must follow the assigned
+   seat, not the button source.
+5. **Name-only identity:** with pads exposing name-only identity (no GUID),
+   verify no auto-remap occurs and explicit active-owner confirmation is
+   required.
+
+Do not mark row 0C M as PASS from automation alone — the fixtures in
+`tests/test_controller_claims.py` are identity-only and do not replace these
+gates.
+
+## Phase 0C manual gate — PARTIAL (operator-provided, 2026-12-23)
+
+**Gate ID: `0C-MANUAL-12-23-OP`.** Status: PARTIAL — step 1 PASS, steps
+2–5 BLOCKED. Row 0C is NOT accepted (A PASS `0C-AUTO-12-23` + M BLOCKED on
+the same candidate `949d2fe` + uncommitted 0C working-tree changes).
+Operator: project owner, report provided in-session; the coding agent did
+not independently observe or replay any run.
+
+Operator report (verbatim):
+
+> 1. Solo keyboard smoke test: PASS
+> 2. Identical controller ownership: BLOCKED
+> 3. Reverse reconnection: BLOCKED
+> 4. Remapped Confirm/Start: BLOCKED
+> 5. Name-only controller identity: BLOCKED
+
+Recorded exactly as reported. No reasons for the BLOCKED results were
+provided; nothing was inferred. Mapping to the requested steps above:
+
+1. Solo smoke — PASS (operator-reported).
+2. Same-model pair, one removed / identical controller ownership — BLOCKED.
+3. Unplug/replug/reverse / reverse reconnection — BLOCKED.
+4. Remapped Confirm/Start during selection and motion — BLOCKED.
+5. Name-only identity explicit confirmation — BLOCKED.
+
+The plan's 0C M-gate requires the same-model-pad ownership/rebind checks,
+so row 0C stays `[ ]` until an operator runs steps 2–5 on hardware and
+records PASS. BLOCKED stays BLOCKED; automated evidence never substitutes
+for the M gate, and the `FakeJoystick` fixtures remain identity-only. The
+readiness ledger rows stay NOT RUN — the solo smoke is preliminary evidence
+only (analogous to the 0A/0B operator smokes), not a full ordered
+L1→L4 attestation.
+
+Save integrity during the 0C manual window: the real `saves/progress.json`
+legitimately advanced from the operator's solo smoke run — sha256 now
+`028b7ca5…`, mtime 2026-12-22 19:05:38 −0700, aggregate `total_runs=6`
+(was `fe25be27…` / `total_runs=5` in the 0C automated evidence, which was
+harness-verified unchanged at that time). Machine-local and gitignored; no
+harness write occurred.
+
 ## How to use this file across sessions
 
 1. Inspect branch, status, diff and untracked files. Read AGENTS, handoff, first unchecked packet plus §3 contracts and §5 gates of plan; protocol only as relevant. Recheck source at current head. Read complete files before editing. Do **one** packet; when split, record last green step, local changes, exact next test and remaining risk below. Do not edit completed historical evidence to make a later candidate look green.
@@ -164,7 +303,7 @@ Each ID matches a packet in [plan §4](ONLINE_MULTIPLAYER_IMPLEMENTATION.md). `L
 |---|---|---|---|---|---|
 | [x] 0A | reviewed head | `local_baseline`: isolated 1P then 2P, record repros | PASS (`0A-AUTO-12-23`) | L1 and healthy contiguous L2 smoke | PASS (`0A-MANUAL-12-23-OP`) |
 | [x] 0B | 0A | `local_sparse_slots`: all 15 subsets, HUD ordinal | PASS (`0B-AUTO-12-23`) | First/middle vacancy and identity | PASS (`0B-MANUAL-12-23-OP`) |
-| [ ] 0C | 0B | `controller_claims`: never remap across live owners | — | Same-model pads, unplug/replug/reverse | — |
+| [ ] 0C | 0B | `controller_claims`: never remap across live owners | PASS (`0C-AUTO-12-23`) | Same-model pads, unplug/replug/reverse | BLOCKED (`0C-MANUAL-12-23-OP`) |
 | [ ] 0D | 0C | `local_interruptions`: held confirm, reclaim, revive, saves | — | L1→L4 incl. MS-017/018 | — |
 | [ ] 0E | 0D | `movement_seam`: input staging and offline equivalence | — | L movement, deadzone and knockback | — |
 | [ ] 0F | 0E | `scene_order`: exact group, overlay and end ordering | — | **Fresh L1→L4 sign-off after seams** | — |
@@ -272,4 +411,29 @@ Manual actions, observed vs expected, PASS/FAIL/BLOCKED/NOT RUN: PASS (operator-
 Metrics: not applicable (no gameplay/network metrics recorded by operator).
 Known risks, review needed, previous failures retested: hud-sparse-slot closed by 0B (automated fail-first + operator manual PASS); controller-crossover still OPEN for 0C; readiness ledger L/N/F/R/P/I/S rows remain NOT RUN; nothing committed or pushed.
 Next single step and files to read: operator authorizes 0C — read plan §4 packet 0C, src/utils/input_manager.py (resolve_joystick_id, get_reconnect_candidate_ids, build_controller_input_config), src/game_scene.py (_resolved_controller_id_for_slot, _disconnect_pause_active), and add fail-first controller_claims test per plan; checkpoint commit plan recommended in handoff but not authorized.
+```
+
+## Session log — 2026-12-23 (Phase 0C automated)
+
+```text
+Evidence ID 0C-AUTO-12-23 / packet 0C / 2026-12-23 / operator: coding agent (headless) / commit 949d2fe + uncommitted diff: new src/core/controller_claims.py, new tests/test_controller_claims.py; modified src/game_scene.py, src/ui/class_select.py, src/ui/upgrade_menu.py, src/entities/player.py, src/utils/input_manager.py (resolve_joystick_id docstring scope note only), tests/test_local_baseline.py (controller-crossover probe retired); docs: this tracker + handoff cursor; no gameplay-scope creep beyond 0C, no networking, no dependencies, no save-format changes, no new binding format/device IDs/UI redesign.
+OS Windows, Python 3.12.10, pygame-ce 2.5.7 (SDL 2.32.10), .venv/Scripts/python.exe; input mix: synthetic KEYDOWN/JOY* events + FakeJoystick identity fixtures (no physical devices); bind scope: none (no sockets; guard active); seats: solo + 2 same-GUID pads with removal/reclaim/reverse/name-only scenarios; build pair: none (no packaging).
+Changed files / last completed step: src/core/controller_claims.py (new), tests/test_controller_claims.py (new), src/game_scene.py, src/ui/class_select.py, src/ui/upgrade_menu.py, src/entities/player.py, src/utils/input_manager.py, tests/test_local_baseline.py, ONLINE_MULTIPLAYER_TRACKER.md, ONLINE_MULTIPLAYER_HANDOFF.md; last completed step: 0C fix green with fail-first proof (pre-fix exit 1: 4 FAIL / 3 PASS incl. [11,11] crossover, reclaim steal, class-select crossover, UpgradeMenu slots TypeError; post-fix 7/7 PASS exit 0); 0C not accepted (M gate BLOCKED).
+Automated commands, exit codes: tests/test_controller_claims.py exit 0 (7/7 PASS; pre-fix run exit 1); tests/test_local_baseline.py exit 0 (7/7 PASS; --repro controller-crossover now exits 2 invalid choice — probe retired); tests/test_local_sparse_slots.py exit 0 (5/5 PASS); remaining 5 standalone scripts exit 0 (all 8 total); run_check.py exit 0 ("All checks passed!"); git diff --check exit 0; git status: pre-existing committed state 949d2fe + 6 modified tracked files + 2 new untracked files only.
+Manual actions, observed vs expected, PASS/FAIL/BLOCKED/NOT RUN: BLOCKED (0C manual gate) — same-model pad unplug/replug/reverse, remapped Confirm/Start during selection and motion, and name-only explicit-confirmation checks not recorded; instructions above; automation is not evidence for the M gate. Save integrity: real saves/progress.json sha256 fe25be27... and mtime 2026-12-22 18:18:49 -0700 verified unchanged before/after all harness runs.
+Metrics: not applicable (no gameplay/network metrics in 0C); harness bounds: deterministic fake-device injection, sub-second scene steps, one GameScene construction per scenario, singleton fixtures reset between checks.
+Known risks, review needed, previous failures retested: controller-crossover fixed in 0C scope and retested green (fail-first proven); unresolved seats now stay frozen until strong unique identity or explicit reclaim, so operator must confirm no class-select deadlock or profile rewrite on real hardware; 0D (upgrade interruption, MS-017/018) and all networking remain untouched; readiness ledger L/N/F/R/P/I/S rows remain NOT RUN; nothing committed or pushed.
+Next single step and files to read: operator executes the 0C manual steps above (solo smoke first) and records the M result with an evidence ID; only after row 0C is accepted start 0D — read plan §4 packet 0D and src/systems/upgrade_system.py / src/game_scene.py interruption paths; do not commit or publish without authorization (recommended 0C checkpoint commit recorded in handoff).
+```
+
+## Session log — 2026-12-23 (Phase 0C manual gate, operator-provided)
+
+```text
+Evidence ID 0C-MANUAL-12-23-OP / packet 0C manual gate / 2026-12-23 / operator: project owner (human; agent did not independently observe or replay) / candidate 949d2fe + uncommitted 0C working-tree changes.
+Report received via session message, recorded verbatim above in the "Phase 0C manual gate — PARTIAL" section: solo keyboard smoke PASS; identical controller ownership, reverse reconnection, remapped Confirm/Start and name-only controller identity all BLOCKED. No reasons provided for the BLOCKED results; nothing inferred.
+Automated commands, exit codes: none run for this evidence; 0C automated evidence remains 0C-AUTO-12-23 (claims suite 7/7 PASS, baseline 7/7 PASS, sparse 5/5 PASS, all 8 standalone scripts exit 0, run_check.py exit 0, --repro controller-crossover exit 2 retired).
+Manual actions, observed vs expected, PASS/FAIL/BLOCKED/NOT RUN: PASS (operator-reported) for step 1 solo smoke only; steps 2-5 BLOCKED (operator-reported) — same-model ownership/rebind, remapped Confirm/Start and name-only checks not run on hardware; BLOCKED stays BLOCKED until an operator runs them. Save integrity: real saves/progress.json legitimately advanced during the operator manual window (solo smoke): sha256 028b7ca5..., mtime 2026-12-22 19:05:38 -0700, total_runs 5->6; the 0C automated fingerprint fe25be27... is historical (harness-verified unchanged at the time).
+Metrics: not applicable (no gameplay/network metrics recorded by operator).
+Known risks, review needed, previous failures retested: row 0C remains unaccepted (A PASS + M BLOCKED, same candidate); 0D cannot start until 0C M PASS; readiness ledger L/N/F/R/P/I/S rows remain NOT RUN (solo smoke is preliminary evidence only); nothing committed or pushed.
+Next single step and files to read: operator completes 0C manual steps 2-5 on real hardware (same-model pair one-removed, unplug/replug/reverse, remapped Confirm/Start during selection and motion, name-only explicit confirmation) and records the M result; alternatively the operator may authorize the recommended 0C checkpoint commit for the current candidate — neither is assumed here.
 ```

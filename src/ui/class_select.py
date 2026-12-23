@@ -25,6 +25,7 @@ from settings import (
     STATE_PLAYING,
     TITLE_FONT_SIZE,
 )
+from src.core.controller_claims import reclaim, resolve_claims
 from src.core.player_slot import PlayerSlot
 from src.utils.input_manager import InputManager
 from src.utils.spritesheet import Spritesheet
@@ -81,21 +82,24 @@ class ClassSelect:
             return None
         return cfg
 
+    def _controller_roster(self) -> list[PlayerSlot]:
+        """All seats this screen must consider when resolving controller claims.
+
+        Confirmed (locked-in) seats keep their devices reserved, so a pending
+        seat whose device disconnected can never cross over onto one of them.
+        """
+        return self.confirmed_slots + self.slots
+
     def _resolved_controller_id(self) -> int | None:
         cfg = self._controller_cfg()
         if cfg is None:
             return None
 
-        input_manager = InputManager.instance()
-        joystick_id = input_manager.resolve_joystick_id(
-            cfg.get("joystick_id"),
-            profile_key=cfg.get("profile_key"),
-            guid=cfg.get("guid"),
-            name=cfg.get("name"),
+        # Roster-aware resolution (Phase 0C): confirmed and pending seats are
+        # resolved together so a stale claim never steals another seat's device.
+        return resolve_claims(self._controller_roster(), InputManager.instance()).get(
+            self.current_slot.index
         )
-        if joystick_id is not None and joystick_id != cfg.get("joystick_id"):
-            self.current_slot.input_config = input_manager.build_controller_input_config(joystick_id)
-        return joystick_id
 
     def _controller_reconnect_candidate_ids(self) -> list[int]:
         cfg = self._controller_cfg()
@@ -126,7 +130,10 @@ class ClassSelect:
         ):
             return False
 
-        self.current_slot.input_config = input_manager.build_controller_input_config(event.instance_id)
+        # Explicit reclaim binds at most one unresolved seat and can never
+        # steal a device a confirmed seat already resolves to.
+        if not reclaim(self._controller_roster(), self.current_slot.index, event.instance_id, input_manager):
+            return False
         self._controller_nav_vector = (0, 0)
         self._controller_nav_timer = 0.0
         return True

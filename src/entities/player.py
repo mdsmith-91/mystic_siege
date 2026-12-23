@@ -21,6 +21,7 @@ from settings import (
 from src.utils.audio_manager import AudioManager
 from src.utils.input_manager import InputManager
 from src.utils.spritesheet import Spritesheet
+from src.core.controller_claims import resolve_claims
 from src.core.player_slot import PlayerSlot
 
 # Column indices matching DIRECTION_ORDER in generate_sprite.py
@@ -406,16 +407,14 @@ class Player(BaseEntity):
 
         if cfg["type"] == "controller":
             input_manager = InputManager.instance()
-            joystick_id = input_manager.resolve_joystick_id(
-                cfg.get("joystick_id"),
-                profile_key=cfg.get("profile_key"),
-                guid=cfg.get("guid"),
-                name=cfg.get("name"),
-            )
+            # Roster-aware resolution (Phase 0C): a seat that cannot be resolved
+            # reads as neutral instead of remapping onto another seat's device.
+            # This player holds only its own slot; cross-seat protection comes
+            # from the scene-level disconnect freeze (GameScene.update), so a
+            # stale claim here can never reach another slot's controller.
+            joystick_id = resolve_claims([self.slot], input_manager).get(self.slot.index)
             if joystick_id is None:
                 return Vector2(0, 0)
-            if joystick_id != cfg.get("joystick_id"):
-                self.slot.input_config = input_manager.build_controller_input_config(joystick_id)
             ax, ay = input_manager.get_movement_for_joystick(joystick_id)
             return Vector2(ax, ay)
 

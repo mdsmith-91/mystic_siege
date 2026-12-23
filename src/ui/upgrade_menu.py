@@ -10,14 +10,18 @@ from settings import (
     UPGRADE_MENU_CARD_DESC_FONT_SIZE, UPGRADE_MENU_SYMBOL_FONT_SIZE,
     UPGRADE_MENU_HINT_FONT_SIZE,
 )
+from src.core.controller_claims import reclaim, resolve_claims
 from src.utils.input_manager import InputManager
 
 
 class UpgradeMenu:
-    def __init__(self, choices: list[dict], upgrade_system, player):
+    def __init__(self, choices: list[dict], upgrade_system, player, slots: list | None = None):
         self.choices = choices
         self.upgrade_system = upgrade_system
         self.player = player
+        # Full roster for controller-claim resolution (Phase 0C). Callers that
+        # omit it fall back to the owner's own slot, preserving solo behavior.
+        self._roster = list(slots) if slots is not None else None
         self.selected = -1
         self.hovered = 0  # shared mouse/keyboard highlight index
         self.keyboard_active = False
@@ -56,21 +60,29 @@ class UpgradeMenu:
         slot = getattr(self.player, "slot", None)
         return None if slot is None else slot.input_config
 
+    def _controller_roster(self) -> list:
+        """Slots whose controller claims must be considered for this menu.
+
+        GameScene passes the whole roster so this menu can see that the
+        surviving device belongs to another seat; without a roster the owner's
+        own slot is the only claim (solo compatibility path).
+        """
+        if self._roster is not None:
+            return self._roster
+        slot = getattr(self.player, "slot", None)
+        return [slot] if slot is not None else []
+
     def _resolved_controller_id(self) -> int | None:
         cfg = self._input_config()
         if cfg is None or cfg.get("type") != "controller":
             return None
+        slot = getattr(self.player, "slot", None)
+        if slot is None:
+            return None
 
-        input_manager = InputManager.instance()
-        joystick_id = input_manager.resolve_joystick_id(
-            cfg.get("joystick_id"),
-            profile_key=cfg.get("profile_key"),
-            guid=cfg.get("guid"),
-            name=cfg.get("name"),
-        )
-        if joystick_id is not None and joystick_id != cfg.get("joystick_id"):
-            self.player.slot.input_config = input_manager.build_controller_input_config(joystick_id)
-        return joystick_id
+        # Roster-aware resolution (Phase 0C): never resolve this owner's claim
+        # in isolation, which could cross over onto another seat's device.
+        return resolve_claims(self._controller_roster(), InputManager.instance()).get(slot.index)
 
     def _controller_reconnect_candidate_ids(self) -> list[int]:
         cfg = self._input_config()
@@ -101,7 +113,10 @@ class UpgradeMenu:
         ):
             return False
 
-        self.player.slot.input_config = input_manager.build_controller_input_config(event.instance_id)
+        # Explicit reclaim binds at most one unresolved seat and can never
+        # steal a device another slot already resolves to.
+        if not reclaim(self._controller_roster(), self.player.slot.index, event.instance_id, input_manager):
+            return False
         self._controller_nav_dir = 0
         self._controller_nav_timer = 0.0
         self._controller_confirm_was_pressed = False
