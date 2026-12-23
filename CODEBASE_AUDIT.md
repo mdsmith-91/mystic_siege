@@ -5,7 +5,7 @@
 **Method:** static reading of the full Python source surface, targeted line-level verification, and non-destructive executed proofs (PoCs) where safe. All commands are listed in §10 with real results. Measured vs. theoretical performance claims are separated in §5.
 
 **Environment (observed, not assumed):**
-- Repo: `C:\Users\m1k3n\dev\mystic_siege`, git branch `main` (clean working tree at audit start), tracking `origin/main`.
+- Repo: local Mystic Siege working tree (Windows dev machine), git branch `main` (clean working tree at audit start), tracking `origin/main`.
 - Python **3.12.10** in `.venv` (docs claim 3.12.13 — see MS-014). pygame-ce **2.5.7** (SDL 2.32.10).
 - `requirements.txt`: `pygame-ce>=2.5.0`, `pytmx>=3.32`, `numpy>=1.26`. `requirements-dev.txt`: `pyinstaller>=6.0`.
 - All execution used `.venv/Scripts/python.exe` (system Python lacks pygame-ce) with `SDL_VIDEODRIVER=dummy` / `SDL_AUDIODRIVER=dummy` where a display/audio device was touched.
@@ -234,7 +234,7 @@ Confidence = Confirmed where evidence is line-level code reading and/or an execu
 ### MS-014 — Documentation drift: Python version and platform paths
 
 - **Severity:** Informational · **Confidence:** Confirmed · **Complexity:** S
-- **Location:** `README.md` / `CLAUDE.md` / `PROJECT_TRACKER.md` claim Python **3.12.13**; the venv is **3.12.10** and CI pins generic 3.12. Several `docs/*.md` reference macOS paths (`/Users/michael/Claude/mystic_siege/...`) while the working tree is Windows.
+- **Location:** `README.md` / `CLAUDE.md` / `PROJECT_TRACKER.md` claim Python **3.12.13**; the venv is **3.12.10** and CI pins generic 3.12. Several `docs/*.md` reference macOS absolute user-home paths (`/Users/<user>/.../mystic_siege/...`) while the working tree is Windows.
 - **Description:** Stated environment versions/paths do not match the observed environment. Per the review guidelines, misleading project documentation is a real issue (it misleads setup and troubleshooting).
 - **Evidence / root cause:** Observed `.venv` Python 3.12.10 vs docs' 3.12.13; docs contain macOS absolute paths.
 - **Repro:** `.venv/Scripts/python.exe --version` → 3.12.10.

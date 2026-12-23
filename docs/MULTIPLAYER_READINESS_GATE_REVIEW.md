@@ -35,10 +35,10 @@ That said, this branch should still not yet pass a strict multiplayer readiness 
 
 Keyboard-owned upgrade menus now reject controller-origin synthetic `KEYDOWN` input before keyboard-owner matching.
 
-- Fixed file: [src/ui/upgrade_menu.py](/Users/michael/Claude/mystic_siege/src/ui/upgrade_menu.py#L137)
+- Fixed file: [src/ui/upgrade_menu.py](../src/ui/upgrade_menu.py#L137)
 - Current behavior:
   - `_keyboard_event_matches_owner()` now returns early for `synthetic_controller_event`
-  - this matches the owned-menu rule already enforced by [src/ui/class_select.py](/Users/michael/Claude/mystic_siege/src/ui/class_select.py#L213)
+  - this matches the owned-menu rule already enforced by [src/ui/class_select.py](../src/ui/class_select.py#L213)
 
 Result:
 - the specific keyboard-owned upgrade-menu bleed from controller synthetic confirm input is no longer present in code
@@ -49,8 +49,8 @@ Result:
 The project guidance requires proving 1P first, then 2P, then 3P+ behavior. This review only confirmed code structure and import/static integrity.
 
 Relevant guidance:
-- [CLAUDE.md](/Users/michael/Claude/mystic_siege/CLAUDE.md#L451)
-- [CLAUDE.md](/Users/michael/Claude/mystic_siege/CLAUDE.md#L626)
+- [CLAUDE.md](../CLAUDE.md#L451)
+- [CLAUDE.md](../CLAUDE.md#L626)
 
 Until runtime verification is completed, multiplayer cannot be considered fully ready to build on.
 
@@ -62,8 +62,8 @@ Until runtime verification is completed, multiplayer cannot be considered fully 
 
 ~~The long-term design says the lobby should emit a concrete `input_config` even for 1P, and `input_config=None` is only a temporary shim. That shim still exists in live code:~~
 
-~~- [src/ui/class_select.py](/Users/michael/Claude/mystic_siege/src/ui/class_select.py#L141)~~
-~~- [src/game_scene.py](/Users/michael/Claude/mystic_siege/src/game_scene.py#L380)~~
+~~- [src/ui/class_select.py](../src/ui/class_select.py#L141)~~
+~~- [src/game_scene.py](../src/game_scene.py#L380)~~
 
 ~~These branches are not necessarily breaking current behavior, but they leave architectural ambiguity in input ownership and solo-path handling.~~
 
@@ -71,7 +71,7 @@ Until runtime verification is completed, multiplayer cannot be considered fully 
 
 Enemy spawn positions are anchored from the alive-player centroid and then clamped to world bounds:
 
-- [src/systems/wave_manager.py](/Users/michael/Claude/mystic_siege/src/systems/wave_manager.py#L204)
+- [src/systems/wave_manager.py](../src/systems/wave_manager.py#L204)
 
 This is directionally correct, but wide player spread or edge/corner positions may still produce unfairly close or visible spawns for some players. This needs runtime verification.
 
@@ -79,9 +79,9 @@ This is directionally correct, but wide player spread or edge/corner positions m
 
 Some multiplayer behavior is now real code but not clearly locked as intended policy:
 
-- XP orb tie-break favors the lowest slot index on equal distance: [src/systems/xp_system.py](/Users/michael/Claude/mystic_siege/src/systems/xp_system.py#L20)
-- Save/progression remains machine-aggregated, not per-person: [src/systems/save_system.py](/Users/michael/Claude/mystic_siege/src/systems/save_system.py#L86)
-- Practical player cap is hero-count-limited in the lobby: [src/ui/lobby_scene.py](/Users/michael/Claude/mystic_siege/src/ui/lobby_scene.py#L77)
+- XP orb tie-break favors the lowest slot index on equal distance: [src/systems/xp_system.py](../src/systems/xp_system.py#L20)
+- Save/progression remains machine-aggregated, not per-person: [src/systems/save_system.py](../src/systems/save_system.py#L86)
+- Practical player cap is hero-count-limited in the lobby: [src/ui/lobby_scene.py](../src/ui/lobby_scene.py#L77)
 
 These are acceptable for now, but they should be documented intentionally before more content builds on them.
 
@@ -97,25 +97,25 @@ The code is generalized enough that new enemies/weapons/classes can be added, bu
 
 ~~The docs still describe synthetic controller events as lacking device identity:~~
 
-~~- [AGENTS.md](/Users/michael/Claude/mystic_siege/AGENTS.md#L40)~~
-~~- [CLAUDE.md](/Users/michael/Claude/mystic_siege/CLAUDE.md#L315)~~
-~~- [CLAUDE.md](/Users/michael/Claude/mystic_siege/CLAUDE.md#L640)~~
+~~- [AGENTS.md](../AGENTS.md#L40)~~
+~~- [CLAUDE.md](../CLAUDE.md#L315)~~
+~~- [CLAUDE.md](../CLAUDE.md#L640)~~
 
 ### 2. `input_config=None` is documented as temporary, but still exists in code
 
 **Resolved (2026-04-06):** Shim removed. See item 1 in "Should Improve" above.
 
 ~~Docs:~~
-~~- [AGENTS.md](/Users/michael/Claude/mystic_siege/AGENTS.md#L53)~~
+~~- [AGENTS.md](../AGENTS.md#L53)~~
 
 ~~Code still using the compatibility path:~~
-~~- [src/ui/class_select.py](/Users/michael/Claude/mystic_siege/src/ui/class_select.py#L141)~~
-~~- [src/game_scene.py](/Users/michael/Claude/mystic_siege/src/game_scene.py#L380)~~
+~~- [src/ui/class_select.py](../src/ui/class_select.py#L141)~~
+~~- [src/game_scene.py](../src/game_scene.py#L380)~~
 
 ### 3. Current 3-player HUD layout differs from V2 document intent
 
 Current implementation uses:
-- [settings.py](/Users/michael/Claude/mystic_siege/settings.py#L99)
+- [settings.py](../settings.py#L99)
 
 The code places player 3 in the bottom-left, not in the V2 guide’s top-row arrangement. This is not necessarily wrong, but the docs and implementation are out of sync.
 
